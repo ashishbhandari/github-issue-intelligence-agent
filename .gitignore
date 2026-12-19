@@ -17,5 +17,9 @@ __pycache__/
 # Testing cache
 .pytest_cache/
 
+# Storage files
+*.db
+*.sqlite3
+
 # Local editor settings
 .vscode/
