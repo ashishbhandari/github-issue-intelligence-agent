@@ -137,6 +137,17 @@ and execute:
 streamlit run app.py
 ```
 
+If above doesn't work then alternatively, additional settings help Streamlit work behind Cloud Shell Web Preview proxy. They are for this temporary development environment, not a production deployment configuration
+
+```bash
+streamlit run app.py \
+  --server.port <8xxx> \
+  --server.address 0.0.0.0 \
+  --browser.serverAddress localhost \
+  --server.enableCORS false \
+  --server.enableXsrfProtection false
+```
+
 Open the Streamlit URL displayed in the terminal.
 
 ## Example Use Case
