@@ -68,3 +68,30 @@ def test_missing_report(tmp_path):
     result = get_report(999, test_db)
 
     assert result is None
+
+
+def test_save_report_with_source_issues(tmp_path):
+    """Verify the original GitHub data is saved."""
+
+    test_db = tmp_path / "test_reports.db"
+    init_db(test_db)
+
+    source_issues = [
+        {
+            "number": 101,
+            "title": "Agent error",
+            "url": "https://github.com/test/repo/issues/101",
+        }
+    ]
+
+    report_id = save_report(
+        repository="test/repo",
+        issue_limit=10,
+        analysis="Issue #101 is an agent error.",
+        db_path=test_db,
+        source_issues=source_issues,
+    )
+
+    report = get_report(report_id, test_db)
+
+    assert report["source_issues"] == source_issues

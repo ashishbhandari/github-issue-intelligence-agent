@@ -1,5 +1,6 @@
 import os
 import sqlite3
+import json
 from pathlib import Path
 
 DB_PATH = Path(
@@ -22,6 +23,7 @@ def init_db(db_path=None):
     """Create the reports table if it doesn't exist."""
 
     with get_connection(db_path) as conn:
+        
         conn.execute("""
             CREATE TABLE IF NOT EXISTS reports (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -36,25 +38,41 @@ def init_db(db_path=None):
             )
         """)
 
+        columns = {
+            row[1]
+            for row in conn.execute("PRAGMA table_info(reports)")
+        }
 
-def save_report(repository, issue_limit, analysis, db_path=None):
-    """Save an AI analysis and return its new report ID."""
+        if "source_issues" not in columns:
+            conn.execute(
+                "ALTER TABLE reports ADD COLUMN source_issues TEXT"
+            )
+
+
+def save_report(repository, issue_limit, analysis, db_path=None, source_issues=None):
+    """Save the report and its source issue snapshot."""
+    
+    issues_json = (
+        json.dumps(source_issues)
+        if source_issues is not None
+        else None
+    )
 
     with get_connection(db_path) as conn:
         cursor = conn.execute(
             """
             INSERT INTO reports
-                (repository, issue_limit, analysis)
-            VALUES (?, ?, ?)
+                (repository, issue_limit, analysis, source_issues)
+            VALUES (?, ?, ?, ?)
             """,
-            (repository, issue_limit, analysis)
+            (repository, issue_limit, analysis, issues_json)
         )
 
         return cursor.lastrowid
 
 
 def get_reports(db_path=None):
-    """Return saved reports, newest first."""
+    """Return all saved reports, newest first."""
 
     with get_connection(db_path) as conn:
         conn.row_factory = sqlite3.Row
@@ -69,14 +87,25 @@ def get_reports(db_path=None):
 
 
 def get_report(report_id, db_path=None):
-    """Retrieve one saved report by its ID."""
+    """Retrieve one saved report and its source issues."""
 
     with get_connection(db_path) as conn:
         conn.row_factory = sqlite3.Row
 
         row = conn.execute(
             "SELECT * FROM reports WHERE id = ?",
-            (report_id,)
+            (report_id,),
         ).fetchone()
 
-        return dict(row) if row else None
+        if row is None:
+            return None
+
+        report = dict(row)
+
+        report["source_issues"] = (
+            json.loads(report["source_issues"])
+            if report["source_issues"] is not None
+            else None
+        )
+
+        return report

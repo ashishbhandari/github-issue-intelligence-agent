@@ -29,7 +29,7 @@ def test_create_session(monkeypatch):
 
 
 def test_analyse_issues(monkeypatch):
-    """Verify the final ADK response is extracted."""
+    """Verify ADK analysis and GitHub source issues are extracted."""
 
     monkeypatch.setattr(
         adk_client,
@@ -42,7 +42,25 @@ def test_analyse_issues(monkeypatch):
             "author": "github_issue_agent",
             "content": {
                 "parts": [
-                    {"functionCall": {"name": "get_github_issues"}}
+                    {
+                        "functionResponse": {
+                            "name": "get_github_issues",
+                            "response": {
+                                "status": "success",
+                                "count": 1,
+                                "issues": [
+                                    {
+                                        "number": 101,
+                                        "title": "Agent error",
+                                        "url": (
+                                            "https://github.com/"
+                                            "test/repo/issues/101"
+                                        ),
+                                    }
+                                ],
+                            },
+                        }
+                    }
                 ]
             },
         },
@@ -50,11 +68,14 @@ def test_analyse_issues(monkeypatch):
             "author": "github_issue_agent",
             "content": {
                 "parts": [
-                    {"text": "Found 10 issues grouped into 3 themes."}
+                    {
+                        "text": "Found 1 issue related to agent errors."
+                    }
                 ]
             },
         },
     ]
+
 
     fake_response = Mock()
     fake_response.json.return_value = fake_events
@@ -78,6 +99,25 @@ def test_analyse_issues(monkeypatch):
         10,
     )
 
-    assert result == (
-        "Found 10 issues grouped into 3 themes."
+    assert result["analysis"] == (
+        "Found 1 issue related to agent errors."
     )
+
+    assert len(result["source_issues"]) == 1
+    assert result["source_issues"][0]["number"] == 101
+
+
+def test_missing_github_tool_response():
+    """Reject reports without source issue evidence."""
+
+    import pytest
+
+    events = [{
+        "author": "github_issue_agent",
+        "content": {
+            "parts": [{"text": "Here is my analysis."}]
+        },
+    }]
+
+    with pytest.raises(ValueError):
+        adk_client.extract_analysis_data(events)

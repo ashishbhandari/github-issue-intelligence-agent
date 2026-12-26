@@ -2,7 +2,7 @@
 import requests
 import sqlite3
 import streamlit as st
-
+from evaluation.report_evaluator import evaluate_report
 from adk_client import analyse_issues
 from database import (
     init_db,
@@ -10,6 +10,7 @@ from database import (
     get_reports,
     get_report,
 )
+
 
 st.set_page_config(
     page_title="GitHub Issue Intelligence",
@@ -54,24 +55,47 @@ with new_tab:
             with st.spinner("Analysing GitHub issues..."):
                 try:
                     result = analyse_issues(repo, limit)
+                    analysis = result["analysis"]
+                    source_issues = result["source_issues"]
 
-                    if result == "No analysis returned.":
-                        st.warning(
-                            "The agent returned no report."
-                        )
+                    if not source_issues:
+                        st.warning("No source issues were returned.")
                     else:
+                        evaluation = evaluate_report(
+                            analysis,
+                            source_issues,
+                        )
+
                         report_id = save_report(
                             repository=repo,
                             issue_limit=limit,
-                            analysis=result,
+                            analysis=analysis,
+                            source_issues=source_issues,
                         )
 
-                        st.session_state["analysis"] = result
+                        st.session_state["analysis"] = analysis
                         st.session_state["report_id"] = report_id
+                        st.session_state["evaluation"] = evaluation
 
-                        st.success(
-                            f"Report #{report_id} saved!"
-                        )
+                        st.success(f"Report #{report_id} saved!")
+
+                    # if result == "No analysis returned.":
+                    #     st.warning(
+                    #         "The agent returned no report."
+                    #     )
+                    # else:
+                    #     report_id = save_report(
+                    #         repository=repo,
+                    #         issue_limit=limit,
+                    #         analysis=result,
+                    #     )
+
+                    #     st.session_state["analysis"] = result
+                    #     st.session_state["report_id"] = report_id
+
+                    #     st.success(
+                    #         f"Report #{report_id} saved!"
+                    #     )
 
                 except requests.RequestException as error:
                     st.error(f"ADK API error: {error}")
@@ -122,6 +146,59 @@ with history_tab:
                         f"Saved on {report['created_at']} UTC"
                     )
                     st.markdown(report["analysis"])
+                    st.divider()
+                    st.subheader("AI Evaluation Results")
+
+                    source_issues = report["source_issues"]
+
+                    if source_issues is None:
+                        st.info(
+                            "This report was saved before source snapshots "
+                            "were introduced, so it cannot be evaluated "
+                            "against its original GitHub data."
+                        )
+                    else:
+                        scores = evaluate_report(
+                            report["analysis"],
+                            source_issues,
+                        )
+
+                        col1, col2, col3 = st.columns(3)
+
+                        col1.metric(
+                            "Valid Issue IDs",
+                            len(scores["valid_ids"]),
+                        )
+
+                        col2.metric(
+                            "Invalid Issue IDs",
+                            len(scores["invalid_ids"]),
+                        )
+
+                        col3.metric(
+                            "ID Coverage",
+                            f'{scores["id_coverage"]:.0%}',
+                        )
+
+                        if scores["invalid_ids"]:
+                            st.error(
+                                f'Invalid IDs: {scores["invalid_ids"]}'
+                            )
+                        elif scores["ids_valid"]:
+                            st.success(
+                                "All detected issue references belong "
+                                "to the source snapshot."
+                            )
+                        else:
+                            st.warning(
+                                "No valid issue references were detected."
+                            )
+
+                        if scores["invalid_urls"]:
+                            st.error(
+                                "Invalid issue links: "
+                                + ", ".join(scores["invalid_urls"])
+                            )
 
     except sqlite3.Error as error:
         st.error(f"Database error: {error}")

@@ -56,13 +56,55 @@ def analyse_issues(repo: str, limit: int) -> str:
     response.raise_for_status()
 
     events = response.json()
+    return extract_analysis_data(events)
 
+    # messages = [
+    #     part["text"]
+    #     for event in events
+    #     if event.get("author") == "github_issue_agent"
+    #     for part in (event.get("content") or {}).get("parts", [])
+    #     if "text" in part
+    # ]
+
+    # return messages[-1] if messages else "No analysis returned."
+
+
+
+def extract_analysis_data(events: list[dict]) -> dict:
+    """Extract the report and GitHub tool data from ADK events."""
+
+    # Find successful get_github_issues tool responses.
+    tool_results = [
+        part["functionResponse"]["response"]
+        for event in events
+        for part in (event.get("content") or {}).get("parts", [])
+        if isinstance(part.get("functionResponse"), dict)
+        and part["functionResponse"].get("name") == "get_github_issues"
+        and isinstance(part["functionResponse"].get("response"), dict)
+        and part["functionResponse"]["response"].get("status") == "success"
+    ]
+
+    # Extract text emitted by our agent.
     messages = [
         part["text"]
         for event in events
         if event.get("author") == "github_issue_agent"
+        and not event.get("partial", False)
         for part in (event.get("content") or {}).get("parts", [])
-        if "text" in part
+        if isinstance(part.get("text"), str)
+        and part["text"].strip()
+        and not part.get("thought", False)
     ]
 
-    return messages[-1] if messages else "No analysis returned."
+    if not tool_results:
+        raise ValueError(
+            "ADK did not return a successful GitHub tool response."
+        )
+
+    if not messages:
+        raise ValueError("ADK did not return an analysis.")
+
+    return {
+        "analysis": messages[-1],
+        "source_issues": tool_results[-1].get("issues", []),
+    }
