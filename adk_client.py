@@ -84,6 +84,13 @@ def extract_analysis_data(events: list[dict]) -> dict:
         and part["functionResponse"]["response"].get("status") == "success"
     ]
 
+    tool_calls = [
+        part["functionCall"]
+        for event in events
+        for part in (event.get("content") or {}).get("parts", [])
+        if isinstance(part.get("functionCall"), dict)
+    ]
+
     # Extract text emitted by our agent.
     messages = [
         part["text"]
@@ -107,4 +114,5 @@ def extract_analysis_data(events: list[dict]) -> dict:
     return {
         "analysis": messages[-1],
         "source_issues": tool_results[-1].get("issues", []),
+        "tool_calls":tool_calls
     }

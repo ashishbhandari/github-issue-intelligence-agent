@@ -48,8 +48,18 @@ def init_db(db_path=None):
                 "ALTER TABLE reports ADD COLUMN source_issues TEXT"
             )
 
+        if "tool_calls" not in columns:
+            conn.execute(
+                "ALTER TABLE reports ADD COLUMN tool_calls TEXT"
+            )
 
-def save_report(repository, issue_limit, analysis, db_path=None, source_issues=None):
+
+def save_report(repository, 
+        issue_limit, 
+        analysis, 
+        db_path=None, 
+        source_issues=None,
+        tool_calls=None):
     """Save the report and its source issue snapshot."""
     
     issues_json = (
@@ -57,15 +67,20 @@ def save_report(repository, issue_limit, analysis, db_path=None, source_issues=N
         if source_issues is not None
         else None
     )
+    tools_calls_json = (
+        json.dumps(tool_calls)
+        if tool_calls is not None
+        else None
+    )
 
     with get_connection(db_path) as conn:
         cursor = conn.execute(
             """
             INSERT INTO reports
-                (repository, issue_limit, analysis, source_issues)
-            VALUES (?, ?, ?, ?)
+                (repository, issue_limit, analysis, source_issues, tool_calls)
+            VALUES (?, ?, ?, ?, ?)
             """,
-            (repository, issue_limit, analysis, issues_json)
+            (repository, issue_limit, analysis, issues_json, tools_calls_json)
         )
 
         return cursor.lastrowid
@@ -107,5 +122,13 @@ def get_report(report_id, db_path=None):
             if report["source_issues"] is not None
             else None
         )
+        
+        report["tool_calls"] = (
+            json.loads(report["tool_calls"])
+            if report["tool_calls"] is not None
+            else None
+        )
 
         return report
+
+

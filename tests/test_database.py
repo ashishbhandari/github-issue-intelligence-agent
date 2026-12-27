@@ -95,3 +95,32 @@ def test_save_report_with_source_issues(tmp_path):
     report = get_report(report_id, test_db)
 
     assert report["source_issues"] == source_issues
+
+
+def test_save_report_with_tool_calls(tmp_path):
+    """Persist and reload ADK tool-call metadata."""
+
+    test_db = tmp_path / "test_reports.db"
+    init_db(test_db)
+
+    tool_calls = [{
+        "name": "get_github_issues",
+        "args": {
+            "owner": "google",
+            "repo": "adk-python",
+            "limit": 20,
+        }
+    }]
+
+    report_id = save_report(
+        repository="google/adk-python",
+        issue_limit=20,
+        analysis="Agent issue summary.",
+        db_path=test_db,
+        source_issues=[],
+        tool_calls=tool_calls,
+    )
+
+    report = get_report(report_id, test_db)
+
+    assert report["tool_calls"] == tool_calls

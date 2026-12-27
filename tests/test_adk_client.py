@@ -121,3 +121,52 @@ def test_missing_github_tool_response():
 
     with pytest.raises(ValueError):
         adk_client.extract_analysis_data(events)
+
+
+def test_extract_real_tool_call():
+    """Extract a GitHub tool call from ADK events."""
+
+    events = [
+        {
+            "content": {
+                "parts": [{
+                    "functionCall": {
+                        "name": "get_github_issues",
+                        "args": {
+                            "owner": "google",
+                            "repo": "adk-python",
+                            "limit": 20,
+                        },
+                    }
+                }]
+            }
+        },
+        {
+            "content": {
+                "parts": [{
+                    "functionResponse": {
+                        "name": "get_github_issues",
+                        "response": {
+                            "status": "success",
+                            "issues": [{
+                                "number": 101,
+                                "url": "https://github.com/test/repo/issues/101",
+                            }],
+                        },
+                    }
+                }]
+            }
+        },
+        {
+            "author": "github_issue_agent",
+            "content": {
+                "parts": [{"text": "Issue #101 was analysed."}]
+            }
+        },
+    ]
+
+    result = adk_client.extract_analysis_data(events)
+
+    assert result["tool_calls"][0]["name"] == "get_github_issues"
+    assert result["tool_calls"][0]["args"]["limit"] == 20
+    assert result["source_issues"][0]["number"] == 101

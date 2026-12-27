@@ -3,6 +3,7 @@ import requests
 import sqlite3
 import streamlit as st
 from evaluation.report_evaluator import evaluate_report
+from evaluation.tool_evaluator import evaluate_tool_call
 from adk_client import analyse_issues
 from database import (
     init_db,
@@ -57,6 +58,7 @@ with new_tab:
                     result = analyse_issues(repo, limit)
                     analysis = result["analysis"]
                     source_issues = result["source_issues"]
+                    tool_calls = result["tool_calls"]
 
                     if not source_issues:
                         st.warning("No source issues were returned.")
@@ -71,6 +73,7 @@ with new_tab:
                             issue_limit=limit,
                             analysis=analysis,
                             source_issues=source_issues,
+                            tool_calls=tool_calls,
                         )
 
                         st.session_state["analysis"] = analysis
@@ -199,6 +202,62 @@ with history_tab:
                                 "Invalid issue links: "
                                 + ", ".join(scores["invalid_urls"])
                             )
+
+                    st.divider()
+                    st.subheader("Agent Behaviour Evaluation")
+
+                    if report["tool_calls"] is None:
+                        st.info(
+                            "Tool-call history is unavailable for this older report."
+                        )
+                    else:
+                        owner, repo_name = report["repository"].split("/", 1)
+
+                        saved_events = [
+                            {
+                                "content": {
+                                    "parts": [
+                                        {"functionCall": call}
+                                    ]
+                                }
+                            }
+                            for call in report["tool_calls"]
+                        ]
+
+                        tool_scores = evaluate_tool_call(
+                            events=saved_events,
+                            owner=owner,
+                            repo=repo_name,
+                            limit=report["issue_limit"],
+                        )
+
+                        col1, col2, col3 = st.columns(3)
+
+                        col1.metric(
+                            "GitHub Tool Called",
+                            "Yes" if tool_scores["tool_called"] else "No"
+                        )
+
+                        col2.metric(
+                            "Arguments Correct",
+                            "Yes" if tool_scores["arguments_correct"] else "No"
+                        )
+
+                        col3.metric(
+                            "Tool Calls",
+                            tool_scores["tool_call_count"]
+                        )
+
+                        if tool_scores["passed"]:
+                            st.success("Agent behaviour evaluation passed.")
+                        else:
+                            st.warning(
+                                "The recorded tool calls did not match "
+                                "the expected single-tool execution."
+                            )
+
+                        with st.expander("View actual ADK tool calls"):
+                            st.json(report["tool_calls"])
 
     except sqlite3.Error as error:
         st.error(f"Database error: {error}")
